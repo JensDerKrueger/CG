@@ -11,9 +11,26 @@ GLFramebuffer::~GLFramebuffer() {
     GL(glDeleteFramebuffers(1, &id));
 }
 
+void GLFramebuffer::setDepthAttachment(const GLDepthBuffer* depth) {
+  if (depth && depth->hasStencil()) {
+    GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+                                 GL_RENDERBUFFER, depth->getId()));
+  } else {
+    // Packed attachments must not leave stencil behind when switching targets.
+    GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0));
+    GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                                 GL_RENDERBUFFER, depth ? depth->getId() : 0));
+  }
+}
+
+void GLFramebuffer::setDepthAttachment(const GLDepthTexture& depth) {
+  setDepthAttachment(nullptr);
+  GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth.getId(), 0));
+}
+
 void GLFramebuffer::bind(const GLTexture2D& t, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t.getId(), 0));
 #else
@@ -24,7 +41,7 @@ void GLFramebuffer::bind(const GLTexture2D& t, const GLDepthBuffer& d) {
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
@@ -37,7 +54,7 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLD
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLTexture2D& t2, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
@@ -52,7 +69,7 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLT
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLTexture2D& t2, const GLTexture2D& t3, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
@@ -69,22 +86,17 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLT
 
 void GLFramebuffer::bind(const GLDepthTexture& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-#ifndef __EMSCRIPTEN__
-  GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, d.getId(),0));
-#else
-  GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d.getId(), 0));
-#endif
+  setDepthAttachment(d);
   setBuffers(0, d.getWidth(), d.getHeight());
 }
 
 void GLFramebuffer::bind(const GLTexture2D& t, const GLDepthTexture& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
+  setDepthAttachment(d);
 
 #ifndef __EMSCRIPTEN__
-  GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, d.getId(),0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t.getId(), 0));
 #else
-  GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d.getId(), 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.getId(), 0));
 #endif
   setBuffers(1, t.getWidth(), t.getHeight());
@@ -92,12 +104,11 @@ void GLFramebuffer::bind(const GLTexture2D& t, const GLDepthTexture& d) {
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLDepthTexture& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
+  setDepthAttachment(d);
 #ifndef __EMSCRIPTEN__
-  GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, d.getId(),0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
 #else
-  GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d.getId(),0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t0.getId(), 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, t1.getId(), 0));
 #endif
@@ -106,13 +117,12 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLD
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLTexture2D& t2, const GLDepthTexture& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
+  setDepthAttachment(d);
 #ifndef __EMSCRIPTEN__
-  GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, d.getId(),0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, t2.getId(), 0));
 #else
-  GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d.getId(),0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t0.getId(), 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, t1.getId(), 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D, t2.getId(), 0));
@@ -122,14 +132,13 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLT
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLTexture2D& t2, const GLTexture2D& t3, const GLDepthTexture& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
+  setDepthAttachment(d);
 #ifndef __EMSCRIPTEN__
-  GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, d.getId(),0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, t2.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT3, t3.getId(), 0));
 #else
-  GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d.getId(),0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t0.getId(), 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, t1.getId(), 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D, t2.getId(), 0));
@@ -140,7 +149,7 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLT
 
 void GLFramebuffer::bind(const GLTexture2D& t) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t.getId(), 0));
 #else
@@ -151,7 +160,7 @@ void GLFramebuffer::bind(const GLTexture2D& t) {
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
@@ -164,7 +173,7 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1) {
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLTexture2D& t2) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
@@ -179,7 +188,7 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLT
 
 void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLTexture2D& t2, const GLTexture2D& t3) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t0.getId(), 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t1.getId(), 0));
@@ -196,7 +205,7 @@ void GLFramebuffer::bind(const GLTexture2D& t0, const GLTexture2D& t1, const GLT
 
 void GLFramebuffer::bind(const GLTexture3D& t, size_t slice, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t.getId(), 0, GLint(slice)));
 #else
@@ -208,7 +217,7 @@ void GLFramebuffer::bind(const GLTexture3D& t, size_t slice, const GLDepthBuffer
 
 void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D& t1, size_t slice1, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t0.getId(), 0, GLint(slice0)));
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_3D, t1.getId(), 0, GLint(slice1)));
@@ -220,7 +229,7 @@ void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D
 }
 void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D& t1, size_t slice1, const GLTexture3D& t2, size_t slice2, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t0.getId(), 0, GLint(slice0)));
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_3D, t1.getId(), 0, GLint(slice1)));
@@ -237,7 +246,7 @@ void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D
 void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D& t1, size_t slice1, const GLTexture3D& t2, size_t slice2,
                          const GLTexture3D& t3, size_t slice3, const GLDepthBuffer& d) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, d.getId()));
+  setDepthAttachment(&d);
 
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t0.getId(), 0, GLint(slice0)));
@@ -248,7 +257,7 @@ void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D
   GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0, t0.getId(), 0, GLint(slice0)));
   GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT1, t1.getId(), 0, GLint(slice1)));
   GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT2, t2.getId(), 0, GLint(slice2)));
-  GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT2, t3.getId(), 0, GLint(slice3)));
+  GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT3, t3.getId(), 0, GLint(slice3)));
 #endif
 
   setBuffers(4, t0.getWidth(), t0.getHeight());
@@ -256,7 +265,7 @@ void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D
 
 void GLFramebuffer::bind(const GLTexture3D& t, size_t slice) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t.getId(), 0, GLint(slice)));
 #else
@@ -267,7 +276,7 @@ void GLFramebuffer::bind(const GLTexture3D& t, size_t slice) {
 
 void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D& t1, size_t slice1) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t0.getId(), 0, GLint(slice0)));
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_3D, t1.getId(), 0, GLint(slice1)));
@@ -279,7 +288,7 @@ void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D
 }
 void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D& t1, size_t slice1, const GLTexture3D& t2, size_t slice2) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t0.getId(), 0, GLint(slice0)));
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_3D, t1.getId(), 0, GLint(slice1)));
@@ -295,7 +304,7 @@ void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D
 
 void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D& t1, size_t slice1, const GLTexture3D& t2, size_t slice2, const GLTexture3D& t3, size_t slice3) {
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
-  GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0));
+  setDepthAttachment(nullptr);
 
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, t0.getId(), 0, GLint(slice0)));
@@ -306,18 +315,18 @@ void GLFramebuffer::bind(const GLTexture3D& t0, size_t slice0, const GLTexture3D
   GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0, t0.getId(), 0, GLint(slice0)));
   GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT1, t1.getId(), 0, GLint(slice1)));
   GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT2, t2.getId(), 0, GLint(slice2)));
-  GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT2, t3.getId(), 0, GLint(slice3)));
+  GL(glFramebufferTextureLayer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT3, t3.getId(), 0, GLint(slice3)));
 #endif
 
   setBuffers(4, t0.getWidth(), t0.getHeight());
 }
 
 void GLFramebuffer::unbind2D() {
-  GLenum bufs[] = { GL_NONE };
-  glDrawBuffers(1, bufs);
-  glReadBuffer(GL_NONE);
-
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
+  GLenum bufs[] = { GL_NONE };
+  GL(glDrawBuffers(1, bufs));
+  GL(glReadBuffer(GL_NONE));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_3D, 0, 0, 0));
   GL(glFramebufferTexture3D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_3D, 0, 0, 0));
@@ -333,19 +342,17 @@ void GLFramebuffer::unbind2D() {
 }
 
 void GLFramebuffer::unbind3D() {
-  GLenum bufs[] = { GL_NONE };
-  glDrawBuffers(1, bufs);
-  glReadBuffer(GL_NONE);
-
   GL(glBindFramebuffer(GL_FRAMEBUFFER, id));
+  GLenum bufs[] = { GL_NONE };
+  GL(glDrawBuffers(1, bufs));
+  GL(glReadBuffer(GL_NONE));
+  setDepthAttachment(nullptr);
 #ifndef __EMSCRIPTEN__
-  GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, 0, 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, 0, 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, 0, 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, 0, 0));
   GL(glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT3, 0, 0));
 #else
-  GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0));
   GL(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D, 0, 0));
@@ -358,11 +365,21 @@ bool GLFramebuffer::checkBinding() const {
     return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
 
+void GLFramebuffer::blitColorToDefault(uint32_t width, uint32_t height) const {
+  GL(glBindFramebuffer(GL_READ_FRAMEBUFFER, id));
+  GL(glReadBuffer(GL_COLOR_ATTACHMENT0));
+  GL(glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0));
+  GL(glBlitFramebuffer(0, 0, GLsizei(width), GLsizei(height),
+                       0, 0, GLsizei(width), GLsizei(height), GL_COLOR_BUFFER_BIT, GL_NEAREST));
+  GL(glBindFramebuffer(GL_FRAMEBUFFER, 0));
+}
+
 const GLuint GLFramebuffer::getId() const {
   return id;
 }
 
 void GLFramebuffer::setBuffers(size_t count, size_t width, size_t height) {
+  GL(glReadBuffer(count ? GL_COLOR_ATTACHMENT0 : GL_NONE));
   switch (count) {
     case 0: {
       GLenum DrawBuffers[] = { GL_NONE };

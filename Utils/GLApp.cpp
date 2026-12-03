@@ -11,6 +11,7 @@
 #ifndef __EMSCRIPTEN__
 GLApp* GLApp::staticAppPtr = nullptr;
 #endif
+GLAppKeyTranslator GLApp::keyTranslator;
 
 GLApp::GLApp(uint32_t w, uint32_t h, uint32_t s,
              const std::string& title,
@@ -179,6 +180,7 @@ GLApp::~GLApp() {
 }
 
 void GLApp::setInteractionCallbacks() {
+  keyTranslator.clear();
   if (interaction) {
 #ifdef __EMSCRIPTEN__
     glEnv.setMouseCallbacks(cursorPositionCallback,
@@ -1380,13 +1382,16 @@ int GLApp::map_key_string_to_code(const char* code) {
 
 bool GLApp::keyCallback(int eventType, const EmscriptenKeyboardEvent* keyEvent, void* userData) {
 
-  // TODO: handle modifiers properly
   GLApp* glApp = static_cast<GLApp*>(userData);
   if (!glApp) return EM_FALSE;
-  const int keyCode = map_key_string_to_code(keyEvent->code);
+  const int physicalCode = map_key_string_to_code(keyEvent->code);
+  const std::string physicalKey = keyEvent->code[0] ? keyEvent->code :
+    std::string("key:")+keyEvent->key;
+  const int keyCode = keyTranslator.translate(physicalKey, physicalCode, keyEvent->key,
+    eventType==EMSCRIPTEN_EVENT_KEYUP, keyEvent->repeat);
   if (eventType == EMSCRIPTEN_EVENT_KEYDOWN)
     glApp->keyboardChar(keyCode);
-  glApp->keyboard(keyCode, keyCode, eventType, map_modifiers_to_bitfield(keyEvent));
+  glApp->keyboard(keyCode, physicalCode, eventType, map_modifiers_to_bitfield(keyEvent));
 
   return EM_TRUE;
 }
@@ -1475,7 +1480,13 @@ void GLApp::sizeCallback(GLFWwindow* window, int width, int height) {
 }
 
 void GLApp::keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods) {
-  if (staticAppPtr) staticAppPtr->keyboard(key, scancode, action, mods);
+  if (!staticAppPtr) return;
+  const char* label = key!=GLFW_KEY_UNKNOWN || scancode>=0 ? glfwGetKeyName(key,scancode) : nullptr;
+  const std::string physicalKey = scancode>=0 ? "scan:"+std::to_string(scancode) :
+    "key:"+std::to_string(key);
+  const int translated = keyTranslator.translate(physicalKey,key,label,
+    action==GLFW_RELEASE,action==GLFW_REPEAT);
+  staticAppPtr->keyboard(translated, scancode, action, mods);
 }
 
 void GLApp::keyCharCallback(GLFWwindow* window, unsigned int codepoint) {

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <map>
+#include <string>
+
 #ifdef __EMSCRIPTEN__
 
 #define GLENV_RELEASE                EMSCRIPTEN_EVENT_KEYUP
@@ -257,6 +260,35 @@
 #define GLENV_MOD_ALT                GLFW_MOD_ALT
 
 #endif
+
+// Shortcut letters follow the active layout; other keys keep their physical token.
+class GLAppKeyTranslator {
+public:
+  int translate(const std::string& physicalKey, int fallback, const char* label,
+                bool released, bool repeat=false) {
+    const auto pressed=pressedKeys.find(physicalKey);
+    if (pressed!=pressedKeys.end() && (released || repeat)) {
+      const int key=pressed->second;
+      if (released) pressedKeys.erase(pressed);
+      return key;
+    }
+
+    int key=fallback;
+    if (label && label[0] && label[1]=='\0') {
+      char letter=label[0];
+      if (letter>='a' && letter<='z') letter=char(letter-'a'+'A');
+      if (letter>='A' && letter<='Z') key=GLENV_KEY_A+(letter-'A');
+    }
+    // A fresh press replaces stale state after losing focus without a key-up.
+    if (!released) pressedKeys[physicalKey]=key;
+    return key;
+  }
+
+  void clear() { pressedKeys.clear(); }
+
+private:
+  std::map<std::string,int> pressedKeys;
+};
 
 /*
  Copyright (c) 2026 Computer Graphics and Visualization Group, University of

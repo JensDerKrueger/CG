@@ -8,15 +8,14 @@ constexpr GLenum DEPTH_RENDERBUFFER_FORMAT = GL_DEPTH_COMPONENT;
 #endif
 }
 
-GLDepthBuffer::GLDepthBuffer(uint32_t width, uint32_t height) :
+GLDepthBuffer::GLDepthBuffer(uint32_t width, uint32_t height, Format format) :
 	id(0),
-  width(width),
-  height(height)
+  width(0),
+  height(0),
+  format(format)
 {
   GL(glGenRenderbuffers(1, &id));
-  GL(glBindRenderbuffer(GL_RENDERBUFFER, id));
-  GL(glRenderbufferStorage(GL_RENDERBUFFER, DEPTH_RENDERBUFFER_FORMAT,
-                           GLsizei(width), GLsizei(height)));
+  setSize(width,height);
 }
 
 GLDepthBuffer::~GLDepthBuffer() {
@@ -31,7 +30,8 @@ void GLDepthBuffer::setSize(uint32_t width, uint32_t height) {
   this->width = width;
   this->height =height;
   GL(glBindRenderbuffer(GL_RENDERBUFFER, id));
-  GL(glRenderbufferStorage(GL_RENDERBUFFER, DEPTH_RENDERBUFFER_FORMAT,
+  const GLenum storageFormat=hasStencil() ? GL_DEPTH24_STENCIL8 : DEPTH_RENDERBUFFER_FORMAT;
+  GL(glRenderbufferStorage(GL_RENDERBUFFER, storageFormat,
                            GLsizei(width), GLsizei(height)));
 }
 

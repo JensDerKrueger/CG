@@ -1,4 +1,8 @@
 #include <cmath>
+#include <array>
+#include <limits>
+#include <map>
+#include <stdexcept>
 #include "Vec2.h"
 
 #include "Tessellation.h"
@@ -372,6 +376,96 @@ Tessellation Tessellation::genTorus(const Vec3 &center, float majorRadius, float
 	return tess;
 }
 
+
+Tessellation::ShadowVolumeMesh Tessellation::createShadowVolumeMesh(float weldTolerance) const {
+  return createShadowVolumeMesh(vertices,indices,ShadowBoundaryMode::RequireClosed,weldTolerance);
+}
+
+Tessellation::ShadowVolumeMesh Tessellation::createShadowVolumeMesh(const std::vector<float>& vertices,
+  const std::vector<uint32_t>& indices, ShadowBoundaryMode boundaryMode, float weldTolerance) {
+  if (!std::isfinite(weldTolerance) || weldTolerance <= 0 ||
+      vertices.size()%3 != 0 || indices.empty() || indices.size()%3 != 0 ||
+      indices.size() > std::numeric_limits<uint32_t>::max())
+    throw std::invalid_argument("Invalid shadow mesh or weld tolerance");
+
+  using Cell = std::array<int64_t,3>;
+  std::map<Cell,std::vector<uint32_t>> cells;
+  std::vector<Vec3> positions;
+  std::vector<uint32_t> welded;
+  const float toleranceSquared = weldTolerance*weldTolerance;
+  for (std::size_t i=0; i<vertices.size(); i+=3) {
+    const Vec3 p{vertices[i],vertices[i+1],vertices[i+2]};
+    Cell cell{};
+    for (int axis=0; axis<3; ++axis) {
+      const double coordinate = std::floor(double(p[axis])/weldTolerance);
+      if (!std::isfinite(coordinate) || std::abs(coordinate) > 9e15)
+        throw std::invalid_argument("Shadow mesh position outside welding range");
+      cell[axis] = int64_t(coordinate);
+    }
+    uint32_t match = uint32_t(positions.size());
+    // Check neighboring cells as well, so a seam on a cell boundary still welds.
+    for (int z=-1; z<=1; ++z) for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+      const auto found = cells.find({cell[0]+x,cell[1]+y,cell[2]+z});
+      if (found == cells.end()) continue;
+      for (uint32_t candidate : found->second)
+        if ((positions[candidate]-p).sqlength() <= toleranceSquared && candidate < match)
+          match = candidate;
+    }
+    if (match == positions.size()) {
+      positions.push_back(p);
+      cells[cell].push_back(match);
+    }
+    welded.push_back(match);
+  }
+
+  ShadowVolumeMesh result;
+  struct Edge { uint32_t a, b, va, vb, otherA{0}, otherB{0}; bool paired{false}; };
+  std::map<std::pair<uint32_t,uint32_t>,Edge> edges;
+  for (std::size_t i=0; i<indices.size(); i+=3) {
+    std::array<uint32_t,3> face{};
+    for (int j=0; j<3; ++j) {
+      if (indices[i+j] >= welded.size()) throw std::invalid_argument("Invalid shadow mesh index");
+      face[j] = welded[indices[i+j]];
+    }
+    if (face[0]==face[1] || face[1]==face[2] || face[2]==face[0]) continue;
+    const Vec3 a=positions[face[0]], b=positions[face[1]], c=positions[face[2]];
+    const Vec3 normal=Vec3::cross(b-a,c-a);
+    if (!std::isfinite(normal.sqlength()) || normal.sqlength() <= toleranceSquared*toleranceSquared)
+      throw std::invalid_argument("Degenerate shadow mesh face");
+    const uint32_t base=uint32_t(result.vertices.size());
+    for (uint32_t index : face)
+      result.vertices.push_back({positions[index],Vec3::normalize(normal),(a+b+c)/3.0f});
+    result.indices.insert(result.indices.end(),{base,base+1,base+2});
+    for (uint32_t j=0; j<3; ++j) {
+      const uint32_t next=(j+1)%3, v0=face[j], v1=face[next];
+      const auto key=std::make_pair(std::min(v0,v1),std::max(v0,v1));
+      auto [entry,inserted]=edges.emplace(key,Edge{v0,v1,base+j,base+next});
+      if (!inserted) {
+        Edge& edge=entry->second;
+        if (edge.paired || edge.a!=v1 || edge.b!=v0)
+          throw std::invalid_argument("Shadow mesh is non-manifold or inconsistently wound");
+        edge.otherA=base+next;
+        edge.otherB=base+j;
+        edge.paired=true;
+      }
+    }
+  }
+  if (result.indices.empty()) throw std::invalid_argument("Empty shadow mesh after welding");
+  result.surfaceIndexCount=result.indices.size();
+  for (const auto& [key,edge] : edges) {
+    if (!edge.paired) {
+      if (boundaryMode==ShadowBoundaryMode::RequireClosed)
+        throw std::invalid_argument("Shadow mesh has an open boundary");
+      ++result.openEdgeCount;
+      continue;
+    }
+    // Opposite orientation to both surface boundaries; initially all four
+    // positions coincide in pairs. Extrusion opens only silhouette quads.
+    result.indices.insert(result.indices.end(),{
+      edge.vb,edge.va,edge.otherA, edge.vb,edge.otherA,edge.otherB});
+  }
+  return result;
+}
 
 Tessellation Tessellation::unpack() const {
   Tessellation t;
