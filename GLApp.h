@@ -52,6 +52,7 @@ protected:
   virtual void draw() {}
   virtual void animate(double animationTime) {}
   virtual void resize(const Dimensions winDim, const Dimensions fbDim);
+  // A-Z follow the active layout, independent of case; scancode stays physical.
   virtual void keyboard(int key, int scancode, int action, int mods) {}
   virtual void keyboardChar(unsigned int key) {}
   virtual void mouseMove(double xPosition, double yPosition) {}
@@ -120,6 +121,8 @@ protected:
   void closeWindow();
 
 private:
+  // Window callbacks have one active keyboard target on both backends.
+  static GLAppKeyTranslator keyTranslator;
   Mat4 p;
   Mat4 mv;
   Mat4 mvi;

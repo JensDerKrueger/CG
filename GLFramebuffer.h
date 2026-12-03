@@ -49,11 +49,15 @@ public:
   void unbind2D();
   void unbind3D();
   bool checkBinding() const;
+  // Copy color attachment zero without scaling; leave the default framebuffer bound.
+  void blitColorToDefault(uint32_t width, uint32_t height) const;
     
 private:
   GLuint id;
   
   void setBuffers(size_t count, size_t width, size_t height);
+  void setDepthAttachment(const GLDepthBuffer* depth);
+  void setDepthAttachment(const GLDepthTexture& depth);
 };
 
 /*
