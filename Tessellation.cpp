@@ -378,11 +378,11 @@ Tessellation Tessellation::genTorus(const Vec3 &center, float majorRadius, float
 
 
 Tessellation::ShadowVolumeMesh Tessellation::createShadowVolumeMesh(float weldTolerance) const {
-  return createShadowVolumeMesh(vertices,indices,ShadowBoundaryMode::RequireClosed,weldTolerance);
+  return createShadowVolumeMesh(vertices,indices,weldTolerance);
 }
 
 Tessellation::ShadowVolumeMesh Tessellation::createShadowVolumeMesh(const std::vector<float>& vertices,
-  const std::vector<uint32_t>& indices, ShadowBoundaryMode boundaryMode, float weldTolerance) {
+  const std::vector<uint32_t>& indices, float weldTolerance) {
   if (!std::isfinite(weldTolerance) || weldTolerance <= 0 ||
       vertices.size()%3 != 0 || indices.empty() || indices.size()%3 != 0 ||
       indices.size() > std::numeric_limits<uint32_t>::max())
@@ -419,8 +419,8 @@ Tessellation::ShadowVolumeMesh Tessellation::createShadowVolumeMesh(const std::v
   }
 
   ShadowVolumeMesh result;
-  struct Edge { uint32_t a, b, va, vb, otherA{0}, otherB{0}; bool paired{false}; };
-  std::map<std::pair<uint32_t,uint32_t>,Edge> edges;
+  std::map<std::pair<uint32_t,uint32_t>,std::array<uint32_t,2>> edges;
+  std::vector<uint32_t> sideIndices;
   for (std::size_t i=0; i<indices.size(); i+=3) {
     std::array<uint32_t,3> face{};
     for (int j=0; j<3; ++j) {
@@ -439,31 +439,19 @@ Tessellation::ShadowVolumeMesh Tessellation::createShadowVolumeMesh(const std::v
     for (uint32_t j=0; j<3; ++j) {
       const uint32_t next=(j+1)%3, v0=face[j], v1=face[next];
       const auto key=std::make_pair(std::min(v0,v1),std::max(v0,v1));
-      auto [entry,inserted]=edges.emplace(key,Edge{v0,v1,base+j,base+next});
+      auto [entry,inserted]=edges.emplace(key,std::array<uint32_t,2>{base+j,base+next});
       if (!inserted) {
-        Edge& edge=entry->second;
-        if (edge.paired || edge.a!=v1 || edge.b!=v0)
-          throw std::invalid_argument("Shadow mesh is non-manifold or inconsistently wound");
-        edge.otherA=base+next;
-        edge.otherB=base+j;
-        edge.paired=true;
+        const auto& edge=entry->second;
+        // Connect the two face copies with opposite boundary orientation.
+        sideIndices.insert(sideIndices.end(),{
+          edge[1],edge[0],base+next, edge[1],base+next,base+j});
+        edges.erase(entry);
       }
     }
   }
   if (result.indices.empty()) throw std::invalid_argument("Empty shadow mesh after welding");
   result.surfaceIndexCount=result.indices.size();
-  for (const auto& [key,edge] : edges) {
-    if (!edge.paired) {
-      if (boundaryMode==ShadowBoundaryMode::RequireClosed)
-        throw std::invalid_argument("Shadow mesh has an open boundary");
-      ++result.openEdgeCount;
-      continue;
-    }
-    // Opposite orientation to both surface boundaries; initially all four
-    // positions coincide in pairs. Extrusion opens only silhouette quads.
-    result.indices.insert(result.indices.end(),{
-      edge.vb,edge.va,edge.otherA, edge.vb,edge.otherA,edge.otherB});
-  }
+  result.indices.insert(result.indices.end(),sideIndices.begin(),sideIndices.end());
   return result;
 }
 

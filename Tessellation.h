@@ -32,7 +32,6 @@ public:
     std::vector<ShadowVertex> vertices;
     std::vector<uint32_t> indices;
     std::size_t surfaceIndexCount{0};
-    std::size_t openEdgeCount{0};
   };
 
   // Opt-in shadow topology: flat face copies plus zero-area quads along every edge.
@@ -41,12 +40,8 @@ public:
   // Surface triangles precede edge quads in the returned index buffer.
   ShadowVolumeMesh createShadowVolumeMesh(float weldTolerance=0.0001f) const;
 
-  enum class ShadowBoundaryMode { RequireClosed, KeepOpen };
-  // KeepOpen preserves holes and omits their unmatched edge quads. The resulting
-  // volume is deliberately not guaranteed to give correct stencil shadows.
   static ShadowVolumeMesh createShadowVolumeMesh(const std::vector<float>& vertices,
-    const std::vector<uint32_t>& indices, ShadowBoundaryMode boundaryMode=ShadowBoundaryMode::RequireClosed,
-    float weldTolerance=0.0001f);
+    const std::vector<uint32_t>& indices, float weldTolerance=0.0001f);
 
 
 private:
